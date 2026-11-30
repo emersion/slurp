@@ -60,6 +60,11 @@ held, the selection is moved instead of being resized.
 	Select a single pixel instead of a rectangle. This mode ignores any
 	predefined rectangles read from the standard input.
 
+*-t*
+	Allow selecting a region by clicking two opposite corners, in addition
+	to clicking and dragging. Clicking a predefined rectangle still selects
+	it immediately. This option has no effect with *-p* or *-r*.
+
 *-o*
 	Add predefined rectangles for all outputs, as if provided on standard input.
 	The label will be the name of the output.
