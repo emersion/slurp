@@ -49,6 +49,7 @@ struct slurp_state {
   uint32_t border_weight;
   bool display_dimensions;
   bool single_point;
+  bool two_click;
   bool restrict_selection;
   bool crosshairs;
   bool resizing_selection;
@@ -101,6 +102,8 @@ struct slurp_seat {
   // pointer:
   struct wl_pointer *wl_pointer;
   enum wl_pointer_button_state button_state;
+  bool pointer_anchored;
+  bool pointer_dragged;
 
   // keymap:
   struct xkb_keymap *xkb_keymap;

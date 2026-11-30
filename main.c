@@ -112,6 +112,27 @@ static void handle_active_selection_motion(struct slurp_seat *seat, struct slurp
 	current_selection->selection.height = height;
 }
 
+static void update_pointer_selection(struct slurp_seat *seat,
+		wl_fixed_t surface_x, wl_fixed_t surface_y) {
+	struct slurp_selection *selection = &seat->pointer_selection;
+	int32_t old_x = selection->x, old_y = selection->y;
+	move_seat(seat, surface_x, surface_y, selection);
+
+	if (seat->pointer_anchored) {
+		handle_active_selection_motion(seat, selection);
+	} else if (seat->button_state == WL_POINTER_BUTTON_STATE_PRESSED) {
+		if (selection->x != old_x || selection->y != old_y) {
+			seat->pointer_dragged = true;
+		}
+		if (!seat->state->two_click || seat->state->single_point ||
+				seat->state->restrict_selection || seat->pointer_dragged) {
+			handle_active_selection_motion(seat, selection);
+		}
+	} else {
+		seat_update_selection(seat);
+	}
+}
+
 static void pointer_handle_enter(void *data, struct wl_pointer *wl_pointer,
 		uint32_t serial, struct wl_surface *surface,
 		wl_fixed_t surface_x, wl_fixed_t surface_y) {
@@ -129,16 +150,7 @@ static void pointer_handle_enter(void *data, struct wl_pointer *wl_pointer,
 	// TODO: handle multiple overlapping outputs
 	seat->pointer_selection.current_output = output;
 
-	move_seat(seat, surface_x, surface_y, &seat->pointer_selection);
-
-	switch (seat->button_state) {
-	case WL_POINTER_BUTTON_STATE_RELEASED:
-		seat_update_selection(seat);
-		break;
-	case WL_POINTER_BUTTON_STATE_PRESSED:
-		handle_active_selection_motion(seat, &seat->pointer_selection);
-		break;
-	}
+	update_pointer_selection(seat, surface_x, surface_y);
 
 	seat_set_outputs_dirty(seat);
 
@@ -178,16 +190,7 @@ static void pointer_handle_motion(void *data, struct wl_pointer *wl_pointer,
 		seat_set_outputs_dirty(seat);
 	}
 
-	move_seat(seat, surface_x, surface_y, &seat->pointer_selection);
-
-	switch (seat->button_state) {
-	case WL_POINTER_BUTTON_STATE_RELEASED:
-		seat_update_selection(seat);
-		break;
-	case WL_POINTER_BUTTON_STATE_PRESSED:
-		handle_active_selection_motion(seat, &seat->pointer_selection);
-		break;
-	}
+	update_pointer_selection(seat, surface_x, surface_y);
 
 	if (seat->pointer_selection.has_selection || state->crosshairs) {
 		seat_set_outputs_dirty(seat);
@@ -252,10 +255,22 @@ static void pointer_handle_button(void *data, struct wl_pointer *wl_pointer,
 	case BTN_LEFT:
 		switch (button_state) {
 		case WL_POINTER_BUTTON_STATE_PRESSED:
-			handle_selection_start(seat, &seat->pointer_selection);
+			seat->pointer_dragged = false;
+			if (!seat->pointer_anchored) {
+				handle_selection_start(seat, &seat->pointer_selection);
+			}
 			break;
 		case WL_POINTER_BUTTON_STATE_RELEASED:
+			if (seat->state->two_click && !seat->state->single_point &&
+					!seat->state->restrict_selection && !seat->pointer_anchored &&
+					!seat->pointer_dragged && !seat->pointer_selection.has_selection) {
+				seat->pointer_anchored = true;
+				handle_active_selection_motion(seat, &seat->pointer_selection);
+				seat_set_outputs_dirty(seat);
+				break;
+			}
 			handle_selection_end(seat, &seat->pointer_selection);
+			seat->pointer_anchored = false;
 			break;
 		}
 		break;
@@ -732,6 +747,7 @@ static const char usage[] =
 	"  -f s         Set output format.\n"
 	"  -o           Select a display output.\n"
 	"  -p           Select a single point.\n"
+	"  -t           Also allow selecting a region with two clicks.\n"
 	"  -r           Restrict selection to predefined boxes.\n"
 	"  -a w:h       Force aspect ratio.\n"
 	"  -x           Display crosshairs across active display output.\n";
@@ -910,7 +926,7 @@ int main(int argc, char *argv[]) {
 	char *format = "%x,%y %wx%h\n";
 	bool output_boxes = false;
 	int w, h;
-	while ((opt = getopt(argc, argv, "hdb:c:s:B:w:proa:f:F:x")) != -1) {
+	while ((opt = getopt(argc, argv, "hdb:c:s:B:w:proa:f:F:xt")) != -1) {
 		switch (opt) {
 		case 'h':
 			printf("%s", usage);
@@ -946,6 +962,9 @@ int main(int argc, char *argv[]) {
 			}
 			break;
 		}
+		case 't':
+			state.two_click = true;
+			break;
 		case 'p':
 			state.single_point = true;
 			break;
