@@ -386,6 +386,7 @@ static void touch_handle_down(void *data, struct wl_touch *touch,
 		seat->touch_selection.current_output =
 			output_from_surface(seat->state, surface);
 		move_seat(seat, x, y, &seat->touch_selection);
+		seat->touch_dragging = false;
 		seat->pointer_selection.has_selection = false;
 		seat_update_selection(seat, &seat->touch_selection);
 		seat_set_outputs_dirty(seat);
@@ -413,10 +414,17 @@ static void touch_handle_motion(void *data, struct wl_touch *touch,
 		wl_fixed_t y) {
 	struct slurp_seat *seat = data;
 	if (seat->touch_id == id) {
+		struct slurp_selection *selection = &seat->touch_selection;
+		move_seat(seat, x, y, selection);
+		if (!seat->touch_dragging &&
+				abs(selection->x - selection->anchor_x) < TOUCH_DRAG_THRESHOLD &&
+				abs(selection->y - selection->anchor_y) < TOUCH_DRAG_THRESHOLD) {
+			return;
+		}
+		seat->touch_dragging = true;
 		// the box the touch started on may reach onto other outputs
 		seat_set_outputs_dirty(seat);
-		move_seat(seat, x, y, &seat->touch_selection);
-		handle_active_selection_motion(seat, &seat->touch_selection);
+		handle_active_selection_motion(seat, selection);
 		seat_set_outputs_dirty(seat);
 	}
 }
