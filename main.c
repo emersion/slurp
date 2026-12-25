@@ -376,7 +376,8 @@ static void touch_handle_down(void *data, struct wl_touch *touch,
 		struct wl_surface *surface, int32_t id,
 		wl_fixed_t x, wl_fixed_t y) {
 	struct slurp_seat *seat = data;
-	if (seat->pointer_selection.has_selection) {
+	// a hovering pointer has a selection too, so check for a drag instead
+	if (seat->button_state == WL_POINTER_BUTTON_STATE_PRESSED) {
 		return;
 	}
 	if (seat->touch_id == TOUCH_ID_EMPTY) {
@@ -384,6 +385,8 @@ static void touch_handle_down(void *data, struct wl_touch *touch,
 		seat->touch_selection.current_output =
 			output_from_surface(seat->state, surface);
 		move_seat(seat, x, y, &seat->touch_selection);
+		seat->pointer_selection.has_selection = false;
+		seat_set_outputs_dirty(seat);
 		handle_selection_start(seat, &seat->touch_selection);
 	}
 }
