@@ -12,6 +12,8 @@
 #include "xdg-output-unstable-v1-client-protocol.h"
 
 #define TOUCH_ID_EMPTY -1
+// how far a finger may move, in logical pixels, and still count as a tap
+#define TOUCH_DRAG_THRESHOLD 10
 
 struct slurp_selection {
   struct slurp_output *current_output;
@@ -109,6 +111,7 @@ struct slurp_seat {
   // touch:
   struct wl_touch *wl_touch;
   int32_t touch_id;
+  bool touch_dragging;
 };
 
 bool box_intersect(const struct slurp_box *a, const struct slurp_box *b);

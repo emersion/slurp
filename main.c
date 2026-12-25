@@ -53,22 +53,23 @@ static void move_seat(struct slurp_seat *seat, wl_fixed_t surface_x,
 	current_selection->y = y;
 }
 
-static void seat_update_selection(struct slurp_seat *seat) {
-	seat->pointer_selection.has_selection = false;
+static void seat_update_selection(struct slurp_seat *seat,
+		struct slurp_selection *current_selection) {
+	current_selection->has_selection = false;
 
 	// find smallest box intersecting the cursor
 	struct slurp_box *box;
 	wl_list_for_each(box, &seat->state->boxes, link) {
-		if (in_box(box, seat->pointer_selection.x,
-			   seat->pointer_selection.y)) {
-			if (seat->pointer_selection.has_selection &&
+		if (in_box(box, current_selection->x,
+			   current_selection->y)) {
+			if (current_selection->has_selection &&
 				box_size(
-					&seat->pointer_selection.selection) <
+					&current_selection->selection) <
 					box_size(box)) {
 				continue;
 			}
-			seat->pointer_selection.selection = *box;
-			seat->pointer_selection.has_selection = true;
+			current_selection->selection = *box;
+			current_selection->has_selection = true;
 		}
 	}
 }
@@ -133,7 +134,7 @@ static void pointer_handle_enter(void *data, struct wl_pointer *wl_pointer,
 
 	switch (seat->button_state) {
 	case WL_POINTER_BUTTON_STATE_RELEASED:
-		seat_update_selection(seat);
+		seat_update_selection(seat, &seat->pointer_selection);
 		break;
 	case WL_POINTER_BUTTON_STATE_PRESSED:
 		handle_active_selection_motion(seat, &seat->pointer_selection);
@@ -182,7 +183,7 @@ static void pointer_handle_motion(void *data, struct wl_pointer *wl_pointer,
 
 	switch (seat->button_state) {
 	case WL_POINTER_BUTTON_STATE_RELEASED:
-		seat_update_selection(seat);
+		seat_update_selection(seat, &seat->pointer_selection);
 		break;
 	case WL_POINTER_BUTTON_STATE_PRESSED:
 		handle_active_selection_motion(seat, &seat->pointer_selection);
@@ -376,7 +377,8 @@ static void touch_handle_down(void *data, struct wl_touch *touch,
 		struct wl_surface *surface, int32_t id,
 		wl_fixed_t x, wl_fixed_t y) {
 	struct slurp_seat *seat = data;
-	if (seat->pointer_selection.has_selection) {
+	// a hovering pointer has a selection too, so check for a drag instead
+	if (seat->button_state == WL_POINTER_BUTTON_STATE_PRESSED) {
 		return;
 	}
 	if (seat->touch_id == TOUCH_ID_EMPTY) {
@@ -384,6 +386,10 @@ static void touch_handle_down(void *data, struct wl_touch *touch,
 		seat->touch_selection.current_output =
 			output_from_surface(seat->state, surface);
 		move_seat(seat, x, y, &seat->touch_selection);
+		seat->touch_dragging = false;
+		seat->pointer_selection.has_selection = false;
+		seat_update_selection(seat, &seat->touch_selection);
+		seat_set_outputs_dirty(seat);
 		handle_selection_start(seat, &seat->touch_selection);
 	}
 }
@@ -396,6 +402,9 @@ static void touch_clear_state(struct slurp_seat *seat) {
 static void touch_handle_up(void *data, struct wl_touch *touch, uint32_t serial,
 		uint32_t time, int32_t id) {
 	struct slurp_seat *seat = data;
+	if (seat->touch_id != id) {
+		return;
+	}
 	handle_selection_end(seat, &seat->touch_selection);
 	touch_clear_state(seat);
 }
@@ -405,14 +414,25 @@ static void touch_handle_motion(void *data, struct wl_touch *touch,
 		wl_fixed_t y) {
 	struct slurp_seat *seat = data;
 	if (seat->touch_id == id) {
-		move_seat(seat, x, y, &seat->touch_selection);
-		handle_active_selection_motion(seat, &seat->touch_selection);
+		struct slurp_selection *selection = &seat->touch_selection;
+		move_seat(seat, x, y, selection);
+		if (!seat->touch_dragging &&
+				abs(selection->x - selection->anchor_x) < TOUCH_DRAG_THRESHOLD &&
+				abs(selection->y - selection->anchor_y) < TOUCH_DRAG_THRESHOLD) {
+			return;
+		}
+		seat->touch_dragging = true;
+		// the box the touch started on may reach onto other outputs
+		seat_set_outputs_dirty(seat);
+		handle_active_selection_motion(seat, selection);
 		seat_set_outputs_dirty(seat);
 	}
 }
 
 static void touch_handle_cancel(void *data, struct wl_touch *touch) {
 	struct slurp_seat *seat = data;
+	seat_set_outputs_dirty(seat);
+	seat->touch_selection.has_selection = false;
 	touch_clear_state(seat);
 }
 
