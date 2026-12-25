@@ -396,6 +396,9 @@ static void touch_clear_state(struct slurp_seat *seat) {
 static void touch_handle_up(void *data, struct wl_touch *touch, uint32_t serial,
 		uint32_t time, int32_t id) {
 	struct slurp_seat *seat = data;
+	if (seat->touch_id != id) {
+		return;
+	}
 	handle_selection_end(seat, &seat->touch_selection);
 	touch_clear_state(seat);
 }
