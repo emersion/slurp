@@ -723,6 +723,7 @@ static const char usage[] =
 	"\n"
 	"  -h           Show help message and quit.\n"
 	"  -d           Display dimensions of selection.\n"
+	"  -n           Keep keyboard focus on the current window; right-click cancels.\n"
 	"  -b #rrggbbaa Set background color.\n"
 	"  -c #rrggbbaa Set border color.\n"
 	"  -s #rrggbbaa Set selection color.\n"
@@ -910,13 +911,16 @@ int main(int argc, char *argv[]) {
 	char *format = "%x,%y %wx%h\n";
 	bool output_boxes = false;
 	int w, h;
-	while ((opt = getopt(argc, argv, "hdb:c:s:B:w:proa:f:F:x")) != -1) {
+	while ((opt = getopt(argc, argv, "hdnb:c:s:B:w:proa:f:F:x")) != -1) {
 		switch (opt) {
 		case 'h':
 			printf("%s", usage);
 			return EXIT_SUCCESS;
 		case 'd':
 			state.display_dimensions = true;
+			break;
+		case 'n':
+			state.no_keyboard_focus = true;
 			break;
 		case 'b':
 			state.colors.background = parse_color(optarg);
@@ -1069,7 +1073,9 @@ int main(int argc, char *argv[]) {
 			ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT |
 			ZWLR_LAYER_SURFACE_V1_ANCHOR_RIGHT |
 			ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM);
-		zwlr_layer_surface_v1_set_keyboard_interactivity(output->layer_surface, true);
+		if (!state.no_keyboard_focus) {
+			zwlr_layer_surface_v1_set_keyboard_interactivity(output->layer_surface, true);
+		}
 		zwlr_layer_surface_v1_set_exclusive_zone(output->layer_surface, -1);
 		wl_surface_commit(output->surface);
 	}

@@ -48,6 +48,7 @@ struct slurp_state {
 
   uint32_t border_weight;
   bool display_dimensions;
+  bool no_keyboard_focus;
   bool single_point;
   bool restrict_selection;
   bool crosshairs;
