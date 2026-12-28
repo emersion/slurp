@@ -31,6 +31,11 @@ held, the selection is moved instead of being resized.
 *-d*
 	Display dimensions of selection.
 
+*-n*
+	Do not request keyboard focus. Right-click cancels instead of pressing
+	_Esc_. Keyboard controls, including moving the selection with _Space_,
+	are unavailable in this mode.
+
 *-b* _color_
 	Set background color. Default is #FFFFFF40. See *COLORS* for more detail.
 
